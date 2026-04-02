@@ -14,6 +14,9 @@ type MajorHandler struct {
 	DB *gorm.DB
 }
 
+// AdminList 与公开 List 一致（保留统一的分页与搜索逻辑）。
+func (h MajorHandler) AdminList(c *gin.Context) { h.List(c) }
+
 func (h MajorHandler) List(c *gin.Context) {
 	page, pageSize := getPage(c)
 	keyword := c.Query("keyword")

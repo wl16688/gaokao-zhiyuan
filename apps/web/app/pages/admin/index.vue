@@ -21,6 +21,52 @@
           <input v-model="univ.city" placeholder="城市（可选）" />
           <button :disabled="!adminToken || !univ.name" @click="createUniversity">新增学校</button>
         </div>
+
+        <div class="row">
+          <input v-model="univKeyword" placeholder="搜索学校（名称/简称）" />
+          <button class="small" :disabled="!adminToken" @click="univPage = 1; loadUniversities()">查询</button>
+          <button class="small" :disabled="!adminToken" @click="loadUniversities()">刷新</button>
+        </div>
+
+        <table class="table" v-if="universities.length">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>名称</th>
+              <th>城市</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="u in universities" :key="u.id">
+              <td>#{{ u.id }}</td>
+              <td>{{ u.name }}</td>
+              <td>{{ u.city || '—' }}</td>
+              <td>
+                <button class="small" :disabled="!adminToken" @click="selectUniversity(u)">编辑</button>
+                <button class="small" :disabled="!adminToken" @click="removeUniversity(u.id)">删除</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="pager" v-if="univTotal > 0">
+          <button class="small" :disabled="univPage <= 1" @click="univPage--; loadUniversities()">上一页</button>
+          <span class="hint">第 {{ univPage }} 页（共 {{ Math.ceil(univTotal / univPageSize) }} 页）</span>
+          <button class="small" :disabled="univPage >= Math.ceil(univTotal / univPageSize)" @click="univPage++; loadUniversities()">
+            下一页
+          </button>
+        </div>
+
+        <div class="card inner" v-if="univEdit.id">
+          <h4>编辑学校 #{{ univEdit.id }}</h4>
+          <div class="row">
+            <input v-model="univEdit.name" placeholder="名称" />
+            <input v-model="univEdit.city" placeholder="城市" />
+            <button :disabled="!adminToken || !univEdit.name" @click="updateUniversity">保存修改</button>
+            <button class="small" @click="clearUniversityEdit">取消</button>
+          </div>
+        </div>
       </details>
 
       <details>
@@ -29,6 +75,62 @@
           <input v-model="major.name" placeholder="专业名称" />
           <input v-model="major.categoryLv1" placeholder="大类（可选）" />
           <button :disabled="!adminToken || !major.name" @click="createMajor">新增专业</button>
+        </div>
+
+        <div class="row">
+          <input v-model="majorKeyword" placeholder="搜索专业（名称/代码）" />
+          <button class="small" :disabled="!adminToken" @click="majorPage = 1; loadMajors()">查询</button>
+          <button class="small" :disabled="!adminToken" @click="loadMajors()">刷新</button>
+        </div>
+
+        <table class="table" v-if="majors.length">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>名称</th>
+              <th>代码</th>
+              <th>分类</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="m in majors" :key="m.id">
+              <td>#{{ m.id }}</td>
+              <td>{{ m.name }}</td>
+              <td>{{ m.code || '—' }}</td>
+              <td>{{ m.categoryLv1 || '—' }}{{ m.categoryLv2 ? ' / ' + m.categoryLv2 : '' }}</td>
+              <td>
+                <button class="small" :disabled="!adminToken" @click="selectMajor(m)">编辑</button>
+                <button class="small" :disabled="!adminToken" @click="removeMajor(m.id)">删除</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="pager" v-if="majorTotal > 0">
+          <button class="small" :disabled="majorPage <= 1" @click="majorPage--; loadMajors()">上一页</button>
+          <span class="hint">第 {{ majorPage }} 页（共 {{ Math.ceil(majorTotal / majorPageSize) }} 页）</span>
+          <button class="small" :disabled="majorPage >= Math.ceil(majorTotal / majorPageSize)" @click="majorPage++; loadMajors()">
+            下一页
+          </button>
+        </div>
+
+        <div class="card inner" v-if="majorEdit.id">
+          <h4>编辑专业 #{{ majorEdit.id }}</h4>
+          <div class="grid">
+            <label>名称 <input v-model="majorEdit.name" /></label>
+            <label>代码 <input v-model="majorEdit.code" /></label>
+            <label>大类 <input v-model="majorEdit.categoryLv1" /></label>
+          </div>
+          <div class="grid">
+            <label>小类 <input v-model="majorEdit.categoryLv2" /></label>
+            <label>（可选）简介 <input v-model="majorEdit.intro" /></label>
+            <label>（可选）职业 <input v-model="majorEdit.careers" /></label>
+          </div>
+          <div class="row">
+            <button :disabled="!adminToken || !majorEdit.name" @click="updateMajor">保存修改</button>
+            <button class="small" @click="clearMajorEdit">取消</button>
+          </div>
         </div>
       </details>
 
@@ -39,11 +141,27 @@
           <label>标题 <input v-model="article.title" /></label>
           <label>摘要 <input v-model="article.summary" /></label>
         </div>
+        <div class="row">
+          <label class="inline">
+            状态：
+            <select v-model="article.status">
+              <option value="draft">draft</option>
+              <option value="review">review</option>
+              <option value="published">published</option>
+            </select>
+          </label>
+          <input v-model="articleEditId" placeholder="编辑文章ID（可选）" />
+          <button class="small" :disabled="!adminToken || !articleEditId" @click="loadArticle(Number(articleEditId))">载入</button>
+        </div>
         <textarea v-model="article.contentMd" class="textarea" placeholder="Markdown正文"></textarea>
         <div class="row">
-          <button :disabled="!adminToken || !article.type || !article.title || !article.contentMd" @click="createArticle">
+          <button v-if="!articleEditId" :disabled="!adminToken || !article.type || !article.title || !article.contentMd" @click="createArticle">
             新增文章（draft）
           </button>
+          <button v-else :disabled="!adminToken || !article.type || !article.title || !article.contentMd" @click="updateArticle">
+            保存修改
+          </button>
+          <button v-if="articleEditId" class="small" @click="clearArticleEdit">取消编辑</button>
           <input v-model="publishArticleId" placeholder="要发布的文章ID" />
           <button :disabled="!adminToken || !publishArticleId" @click="publishArticle">发布</button>
         </div>
@@ -60,7 +178,13 @@
           <label>（可选）粘贴schemaJson</label>
         </div>
         <textarea v-model="tpl.schemaJson" class="textarea" placeholder="schemaJson（JSON字符串）"></textarea>
-        <button :disabled="!adminToken || !tpl.name || !tpl.version || !tpl.schemaJson" @click="createTemplate">创建模板</button>
+        <div class="row">
+          <input v-model="tplEditId" placeholder="编辑模板ID（可选）" />
+          <button class="small" :disabled="!adminToken || !tplEditId" @click="loadTemplate(Number(tplEditId))">载入</button>
+          <button v-if="!tplEditId" :disabled="!adminToken || !tpl.name || !tpl.version || !tpl.schemaJson" @click="createTemplate">创建模板</button>
+          <button v-else :disabled="!adminToken || !tpl.name || !tpl.version || !tpl.schemaJson" @click="updateTemplate">保存修改</button>
+          <button v-if="tplEditId" class="small" @click="clearTemplateEdit">取消编辑</button>
+        </div>
       </details>
 
       <details>
@@ -85,6 +209,7 @@
               <td>{{ a.type }}</td>
               <td>{{ a.status }}</td>
               <td>
+                <button class="small" :disabled="!adminToken" @click="loadArticle(a.id)">编辑</button>
                 <button class="small" :disabled="!adminToken" @click="publishArticleDirect(a.id)">发布</button>
                 <button class="small" :disabled="!adminToken" @click="deleteArticle(a.id)">删除</button>
               </td>
@@ -96,6 +221,7 @@
         <ul class="list">
           <li v-for="t in templates" :key="t.id">
             #{{ t.id }} {{ t.name }}（{{ t.version }}）
+            <button class="small" :disabled="!adminToken" @click="loadTemplate(t.id)">编辑</button>
             <button class="small" :disabled="!adminToken" @click="deleteTemplate(t.id)">删除</button>
           </li>
         </ul>
@@ -197,15 +323,34 @@ const adminToken = useAdminToken()
 // content crud
 const univ = reactive({ name: '', city: '' })
 const major = reactive({ name: '', categoryLv1: '' })
-const article = reactive({ type: 'university_story', title: '', summary: '', contentMd: '' })
+const article = reactive({ type: 'university_story', title: '', summary: '', contentMd: '', status: 'draft' })
+const articleEditId = ref('')
 const publishArticleId = ref('')
 const tpl = reactive({ name: '兴趣与偏好测评', version: 'v1', schemaJson: '' })
+const tplEditId = ref('')
+
+// university list/edit
+const univKeyword = ref('')
+const univPage = ref(1)
+const univPageSize = 10
+const univTotal = ref(0)
+const universities = ref<any[]>([])
+const univEdit = reactive({ id: '', name: '', city: '' })
+
+// major list/edit
+const majorKeyword = ref('')
+const majorPage = ref(1)
+const majorPageSize = 10
+const majorTotal = ref(0)
+const majors = ref<any[]>([])
+const majorEdit = reactive({ id: '', name: '', code: '', categoryLv1: '', categoryLv2: '', intro: '', careers: '' })
 
 async function createUniversity() {
   await adminFetch('/api/admin/universities', { method: 'POST', body: { name: univ.name, city: univ.city } }, adminToken.value, apiBase)
   msg.value = `已新增学校：${univ.name}`
   univ.name = ''
   univ.city = ''
+  await loadUniversities()
 }
 
 async function createMajor() {
@@ -213,6 +358,7 @@ async function createMajor() {
   msg.value = `已新增专业：${major.name}`
   major.name = ''
   major.categoryLv1 = ''
+  await loadMajors()
 }
 
 async function createArticle() {
@@ -224,6 +370,7 @@ async function createArticle() {
   )
   msg.value = `已新增文章 draft：#${res.data.id}`
   publishArticleId.value = String(res.data.id)
+  await refreshAdminLists()
   article.title = ''
   article.summary = ''
   article.contentMd = ''
@@ -232,6 +379,7 @@ async function createArticle() {
 async function publishArticle() {
   await adminFetch(`/api/admin/articles/${publishArticleId.value}/publish`, { method: 'POST' }, adminToken.value, apiBase)
   msg.value = `已发布文章：#${publishArticleId.value}`
+  await refreshAdminLists()
 }
 
 async function createTemplate() {
@@ -242,6 +390,7 @@ async function createTemplate() {
     apiBase
   )
   msg.value = `已创建测评模板：${tpl.name}（${tpl.version}）`
+  await refreshAdminLists()
 }
 
 // lists
@@ -249,19 +398,171 @@ const adminArticles = ref<any[]>([])
 const templates = ref<any[]>([])
 const importJobs = ref<any[]>([])
 
+async function loadUniversities() {
+  if (!adminToken.value) return
+  const res = await adminFetch<ApiResponse<any>>(
+    `/api/admin/universities?keyword=${encodeURIComponent(univKeyword.value)}&page=${univPage.value}&pageSize=${univPageSize}`,
+    { method: 'GET' },
+    adminToken.value,
+    apiBase
+  )
+  universities.value = res.data.list || []
+  univTotal.value = res.data.total || 0
+}
+
+function selectUniversity(u: any) {
+  univEdit.id = String(u.id)
+  univEdit.name = u.name || ''
+  univEdit.city = u.city || ''
+}
+function clearUniversityEdit() {
+  univEdit.id = ''
+  univEdit.name = ''
+  univEdit.city = ''
+}
+async function updateUniversity() {
+  await adminFetch(
+    `/api/admin/universities/${univEdit.id}`,
+    { method: 'PUT', body: { name: univEdit.name, city: univEdit.city } },
+    adminToken.value,
+    apiBase
+  )
+  msg.value = `已更新学校：#${univEdit.id}`
+  clearUniversityEdit()
+  await loadUniversities()
+}
+async function removeUniversity(id: number) {
+  await adminFetch(`/api/admin/universities/${id}`, { method: 'DELETE' }, adminToken.value, apiBase)
+  msg.value = `已删除学校：#${id}`
+  await loadUniversities()
+}
+
+async function loadMajors() {
+  if (!adminToken.value) return
+  const res = await adminFetch<ApiResponse<any>>(
+    `/api/admin/majors?keyword=${encodeURIComponent(majorKeyword.value)}&page=${majorPage.value}&pageSize=${majorPageSize}`,
+    { method: 'GET' },
+    adminToken.value,
+    apiBase
+  )
+  majors.value = res.data.list || []
+  majorTotal.value = res.data.total || 0
+}
+
+function selectMajor(m: any) {
+  majorEdit.id = String(m.id)
+  majorEdit.name = m.name || ''
+  majorEdit.code = m.code || ''
+  majorEdit.categoryLv1 = m.categoryLv1 || ''
+  majorEdit.categoryLv2 = m.categoryLv2 || ''
+  majorEdit.intro = m.intro || ''
+  majorEdit.careers = m.careers || ''
+}
+function clearMajorEdit() {
+  majorEdit.id = ''
+  majorEdit.name = ''
+  majorEdit.code = ''
+  majorEdit.categoryLv1 = ''
+  majorEdit.categoryLv2 = ''
+  majorEdit.intro = ''
+  majorEdit.careers = ''
+}
+async function updateMajor() {
+  await adminFetch(
+    `/api/admin/majors/${majorEdit.id}`,
+    {
+      method: 'PUT',
+      body: {
+        code: majorEdit.code,
+        name: majorEdit.name,
+        categoryLv1: majorEdit.categoryLv1,
+        categoryLv2: majorEdit.categoryLv2,
+        intro: majorEdit.intro,
+        careers: majorEdit.careers
+      }
+    },
+    adminToken.value,
+    apiBase
+  )
+  msg.value = `已更新专业：#${majorEdit.id}`
+  clearMajorEdit()
+  await loadMajors()
+}
+async function removeMajor(id: number) {
+  await adminFetch(`/api/admin/majors/${id}`, { method: 'DELETE' }, adminToken.value, apiBase)
+  msg.value = `已删除专业：#${id}`
+  await loadMajors()
+}
+
+async function loadArticle(id: number) {
+  if (!adminToken.value) return
+  const res = await adminFetch<ApiResponse<any>>(`/api/admin/articles/${id}`, { method: 'GET' }, adminToken.value, apiBase)
+  const a = res.data
+  articleEditId.value = String(a.id)
+  article.type = a.type || 'university_story'
+  article.title = a.title || ''
+  article.summary = a.summary || ''
+  article.contentMd = a.contentMd || ''
+  article.status = a.status || 'draft'
+}
+function clearArticleEdit() {
+  articleEditId.value = ''
+  article.type = 'university_story'
+  article.title = ''
+  article.summary = ''
+  article.contentMd = ''
+  article.status = 'draft'
+}
+async function updateArticle() {
+  await adminFetch(
+    `/api/admin/articles/${articleEditId.value}`,
+    { method: 'PUT', body: { type: article.type, title: article.title, summary: article.summary, contentMd: article.contentMd, status: article.status } },
+    adminToken.value,
+    apiBase
+  )
+  msg.value = `已更新文章：#${articleEditId.value}`
+  await refreshAdminLists()
+}
+
+async function loadTemplate(id: number) {
+  if (!adminToken.value) return
+  const res = await adminFetch<ApiResponse<any>>(`/api/admin/assessments/templates/${id}`, { method: 'GET' }, adminToken.value, apiBase)
+  const t = res.data
+  tplEditId.value = String(t.id)
+  tpl.name = t.name || ''
+  tpl.version = t.version || ''
+  tpl.schemaJson = t.schemaJson || ''
+}
+function clearTemplateEdit() {
+  tplEditId.value = ''
+}
+async function updateTemplate() {
+  await adminFetch(
+    `/api/admin/assessments/templates/${tplEditId.value}`,
+    { method: 'PUT', body: { name: tpl.name, version: tpl.version, schemaJson: tpl.schemaJson } },
+    adminToken.value,
+    apiBase
+  )
+  msg.value = `已更新测评模板：#${tplEditId.value}`
+  await refreshAdminLists()
+}
+
 async function refreshAdminLists() {
   if (!adminToken.value) return
   // articles（admin）
   const a = await adminFetch<ApiResponse<any>>('/api/admin/articles?page=1&pageSize=20&status=all', { method: 'GET' }, adminToken.value, apiBase)
   adminArticles.value = a.data.list || []
 
-  // templates（public list）
-  const t = await $fetch<ApiResponse<any[]>>('/api/assessments/templates', { baseURL: apiBase })
-  templates.value = t.data || []
+  // templates（admin）
+  const t = await adminFetch<ApiResponse<any>>('/api/admin/assessments/templates?page=1&pageSize=20', { method: 'GET' }, adminToken.value, apiBase)
+  templates.value = t.data.list || []
 
   // import jobs（admin）
   const j = await adminFetch<ApiResponse<any>>('/api/admin/import-jobs?page=1&pageSize=20', { method: 'GET' }, adminToken.value, apiBase)
   importJobs.value = j.data.list || []
+
+  await loadUniversities()
+  await loadMajors()
 }
 
 async function publishArticleDirect(id: number) {
@@ -417,6 +718,21 @@ input {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
   margin: 10px 0;
+}
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0;
+}
+.inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.inner {
+  margin-top: 10px;
+  padding: 10px;
 }
 .grid2 {
   display: grid;

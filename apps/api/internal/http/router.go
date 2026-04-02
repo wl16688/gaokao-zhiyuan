@@ -95,15 +95,18 @@ func NewRouter(deps Deps) *gin.Engine {
 		ash := handler.AssessmentHandler{DB: deps.DB}
 
 		admin.POST("/universities", uh.AdminCreate)
+		admin.GET("/universities", uh.AdminList)
 		admin.PUT("/universities/:id", uh.AdminUpdate)
 		admin.DELETE("/universities/:id", uh.AdminDelete)
 
 		admin.POST("/majors", mh.AdminCreate)
+		admin.GET("/majors", mh.AdminList)
 		admin.PUT("/majors/:id", mh.AdminUpdate)
 		admin.DELETE("/majors/:id", mh.AdminDelete)
 
 		admin.POST("/articles", ah.AdminCreate)
 		admin.GET("/articles", ah.AdminList)
+		admin.GET("/articles/:id", ah.AdminGet)
 		admin.PUT("/articles/:id", ah.AdminUpdate)
 		admin.DELETE("/articles/:id", ah.AdminDelete)
 		admin.POST("/articles/:id/submit-review", ah.AdminSubmitReview)
@@ -127,6 +130,8 @@ func NewRouter(deps Deps) *gin.Engine {
 		admin.DELETE("/aliases/majors/:id", alh.DeleteMajorAlias)
 
 		// 测评模板（后台）
+		admin.GET("/assessments/templates", ash.AdminListTemplates)
+		admin.GET("/assessments/templates/:id", ash.AdminGetTemplate)
 		admin.POST("/assessments/templates", ash.AdminCreateTemplate)
 		admin.PUT("/assessments/templates/:id", ash.AdminUpdateTemplate)
 		admin.DELETE("/assessments/templates/:id", ash.AdminDeleteTemplate)

@@ -64,6 +64,11 @@ func (h ArticleHandler) AdminList(c *gin.Context) {
 	})
 }
 
+func (h ArticleHandler) AdminGet(c *gin.Context) {
+	// 管理端允许读取 draft/review/published 全状态
+	h.Get(c)
+}
+
 func (h ArticleHandler) List(c *gin.Context) {
 	page, pageSize := getPage(c)
 	typ := c.Query("type")

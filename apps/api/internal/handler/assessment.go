@@ -228,6 +228,56 @@ func (h AssessmentHandler) AdminCreateTemplate(c *gin.Context) {
 	c.JSON(http.StatusOK, ic.APIResponse[model.AssessmentTemplate]{Code: 0, Message: "ok", Data: req})
 }
 
+func (h AssessmentHandler) AdminListTemplates(c *gin.Context) {
+	page, pageSize := getPage(c)
+	keyword := c.Query("keyword")
+
+	var (
+		items []model.AssessmentTemplate
+		total int64
+	)
+	q := h.DB.Model(&model.AssessmentTemplate{})
+	if keyword != "" {
+		like := "%" + keyword + "%"
+		q = q.Where("name LIKE ? OR version LIKE ?", like, like)
+	}
+	if err := q.Count(&total).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, ic.APIResponse[any]{Code: 500, Message: "db error"})
+		return
+	}
+	if err := q.Order("id DESC").
+		Offset((page - 1) * pageSize).
+		Limit(pageSize).
+		Find(&items).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, ic.APIResponse[any]{Code: 500, Message: "db error"})
+		return
+	}
+	c.JSON(http.StatusOK, ic.APIResponse[ic.PageResponse[model.AssessmentTemplate]]{
+		Code:    0,
+		Message: "ok",
+		Data: ic.PageResponse[model.AssessmentTemplate]{
+			List:     items,
+			Page:     page,
+			PageSize: pageSize,
+			Total:    int(total),
+		},
+	})
+}
+
+func (h AssessmentHandler) AdminGetTemplate(c *gin.Context) {
+	id := c.Param("id")
+	var tpl model.AssessmentTemplate
+	if err := h.DB.First(&tpl, "id = ?", id).Error; err != nil {
+		if err == gorm.ErrRecordNotFound {
+			c.JSON(http.StatusNotFound, ic.APIResponse[any]{Code: 404, Message: "not found"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, ic.APIResponse[any]{Code: 500, Message: "db error"})
+		return
+	}
+	c.JSON(http.StatusOK, ic.APIResponse[model.AssessmentTemplate]{Code: 0, Message: "ok", Data: tpl})
+}
+
 func (h AssessmentHandler) AdminUpdateTemplate(c *gin.Context) {
 	id := c.Param("id")
 	var req model.AssessmentTemplate

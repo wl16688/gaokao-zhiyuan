@@ -55,17 +55,22 @@ go run ./cmd/server
 > 请求头：`X-Admin-Token: devtoken`
 
 - `POST /api/admin/universities`
+- `GET /api/admin/universities?keyword=&page=&pageSize=`
 - `PUT /api/admin/universities/:id`
 - `DELETE /api/admin/universities/:id`
 
 - `POST /api/admin/majors`
+- `GET /api/admin/majors?keyword=&page=&pageSize=`
 - `PUT /api/admin/majors/:id`
 - `DELETE /api/admin/majors/:id`
 
 - `POST /api/admin/articles`
+- `GET /api/admin/articles?status=all&page=&pageSize=`
+- `GET /api/admin/articles/:id`
 - `PUT /api/admin/articles/:id`
 - `POST /api/admin/articles/:id/submit-review`
 - `POST /api/admin/articles/:id/publish`
+- `DELETE /api/admin/articles/:id`
 - `DELETE /api/admin/articles/:id`
 
 ### 4.3 导入骨架
@@ -91,6 +96,8 @@ go run ./cmd/server
 ### 4.5 测评模板（后台）
 > 请求头：`X-Admin-Token: devtoken`
 
+- `GET /api/admin/assessments/templates?page=&pageSize=&keyword=`
+- `GET /api/admin/assessments/templates/:id`
 - `POST /api/admin/assessments/templates`
 - `PUT /api/admin/assessments/templates/:id`
 - `DELETE /api/admin/assessments/templates/:id`

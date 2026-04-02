@@ -14,6 +14,9 @@ type UniversityHandler struct {
 	DB *gorm.DB
 }
 
+// AdminList 与公开 List 一致（保留统一的分页与搜索逻辑）。
+func (h UniversityHandler) AdminList(c *gin.Context) { h.List(c) }
+
 func (h UniversityHandler) List(c *gin.Context) {
 	page, pageSize := getPage(c)
 	keyword := c.Query("keyword")
