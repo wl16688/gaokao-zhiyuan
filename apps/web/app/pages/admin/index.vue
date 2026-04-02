@@ -62,6 +62,44 @@
         <textarea v-model="tpl.schemaJson" class="textarea" placeholder="schemaJson（JSON字符串）"></textarea>
         <button :disabled="!adminToken || !tpl.name || !tpl.version || !tpl.schemaJson" @click="createTemplate">创建模板</button>
       </details>
+
+      <details>
+        <summary>内容列表（快速管理）</summary>
+        <button class="small" :disabled="!adminToken" @click="refreshAdminLists">刷新列表</button>
+
+        <h4>文章（最近）</h4>
+        <table class="table">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>标题</th>
+              <th>类型</th>
+              <th>状态</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="a in adminArticles" :key="a.id">
+              <td>#{{ a.id }}</td>
+              <td>{{ a.title }}</td>
+              <td>{{ a.type }}</td>
+              <td>{{ a.status }}</td>
+              <td>
+                <button class="small" :disabled="!adminToken" @click="publishArticleDirect(a.id)">发布</button>
+                <button class="small" :disabled="!adminToken" @click="deleteArticle(a.id)">删除</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h4>测评模板（最近）</h4>
+        <ul class="list">
+          <li v-for="t in templates" :key="t.id">
+            #{{ t.id }} {{ t.name }}（{{ t.version }}）
+            <button class="small" :disabled="!adminToken" @click="deleteTemplate(t.id)">删除</button>
+          </li>
+        </ul>
+      </details>
     </div>
 
     <div class="card">
@@ -93,6 +131,16 @@
           <li>错误（error_log）：<pre class="pre">{{ job.errorLog }}</pre></li>
         </ul>
       </div>
+
+      <details>
+        <summary>导入任务列表（最近）</summary>
+        <button class="small" :disabled="!adminToken" @click="refreshAdminLists">刷新列表</button>
+        <ul class="list">
+          <li v-for="j in importJobs" :key="j.id">
+            Job #{{ j.id }}（status={{ j.status }}，success={{ j.successRows }}/{{ j.totalRows }}，fail={{ j.failRows }}）
+          </li>
+        </ul>
+      </details>
     </div>
 
     <div class="card">
@@ -196,6 +244,41 @@ async function createTemplate() {
   msg.value = `已创建测评模板：${tpl.name}（${tpl.version}）`
 }
 
+// lists
+const adminArticles = ref<any[]>([])
+const templates = ref<any[]>([])
+const importJobs = ref<any[]>([])
+
+async function refreshAdminLists() {
+  if (!adminToken.value) return
+  // articles（admin）
+  const a = await adminFetch<ApiResponse<any>>('/api/admin/articles?page=1&pageSize=20&status=all', { method: 'GET' }, adminToken.value, apiBase)
+  adminArticles.value = a.data.list || []
+
+  // templates（public list）
+  const t = await $fetch<ApiResponse<any[]>>('/api/assessments/templates', { baseURL: apiBase })
+  templates.value = t.data || []
+
+  // import jobs（admin）
+  const j = await adminFetch<ApiResponse<any>>('/api/admin/import-jobs?page=1&pageSize=20', { method: 'GET' }, adminToken.value, apiBase)
+  importJobs.value = j.data.list || []
+}
+
+async function publishArticleDirect(id: number) {
+  await adminFetch(`/api/admin/articles/${id}/publish`, { method: 'POST' }, adminToken.value, apiBase)
+  await refreshAdminLists()
+}
+
+async function deleteArticle(id: number) {
+  await adminFetch(`/api/admin/articles/${id}`, { method: 'DELETE' }, adminToken.value, apiBase)
+  await refreshAdminLists()
+}
+
+async function deleteTemplate(id: number) {
+  await adminFetch(`/api/admin/assessments/templates/${id}`, { method: 'DELETE' }, adminToken.value, apiBase)
+  await refreshAdminLists()
+}
+
 const provinceId = ref('')
 const year = ref('')
 const fileType = ref('')
@@ -294,7 +377,10 @@ async function deleteMajorAlias(id: number) {
 watch(
   () => adminToken.value,
   (v) => {
-    if (v) loadAliases()
+    if (v) {
+      loadAliases()
+      refreshAdminLists()
+    }
   }
 )
 </script>
@@ -355,6 +441,18 @@ button {
 button.small {
   padding: 4px 8px;
   margin-left: 8px;
+}
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  margin: 8px 0;
+}
+.table th,
+.table td {
+  border: 1px solid #eee;
+  padding: 6px 8px;
+  vertical-align: top;
 }
 .list {
   padding-left: 18px;

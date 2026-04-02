@@ -24,6 +24,78 @@ type ImportHandler struct {
 	DB *gorm.DB
 }
 
+func (h ImportHandler) AdminListSourceFiles(c *gin.Context) {
+	page, pageSize := getPage(c)
+	fileType := c.Query("fileType")
+
+	var (
+		items []model.SourceFile
+		total int64
+	)
+
+	q := h.DB.Model(&model.SourceFile{})
+	if fileType != "" {
+		q = q.Where("file_type = ?", fileType)
+	}
+	if err := q.Count(&total).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, ic.APIResponse[any]{Code: 500, Message: "db error"})
+		return
+	}
+	if err := q.Order("id DESC").
+		Offset((page - 1) * pageSize).
+		Limit(pageSize).
+		Find(&items).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, ic.APIResponse[any]{Code: 500, Message: "db error"})
+		return
+	}
+	c.JSON(http.StatusOK, ic.APIResponse[ic.PageResponse[model.SourceFile]]{
+		Code:    0,
+		Message: "ok",
+		Data: ic.PageResponse[model.SourceFile]{
+			List:     items,
+			Page:     page,
+			PageSize: pageSize,
+			Total:    int(total),
+		},
+	})
+}
+
+func (h ImportHandler) AdminListImportJobs(c *gin.Context) {
+	page, pageSize := getPage(c)
+	status := c.Query("status")
+
+	var (
+		items []model.ImportJob
+		total int64
+	)
+
+	q := h.DB.Model(&model.ImportJob{})
+	if status != "" {
+		q = q.Where("status = ?", status)
+	}
+	if err := q.Count(&total).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, ic.APIResponse[any]{Code: 500, Message: "db error"})
+		return
+	}
+	if err := q.Order("id DESC").
+		Offset((page - 1) * pageSize).
+		Limit(pageSize).
+		Find(&items).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, ic.APIResponse[any]{Code: 500, Message: "db error"})
+		return
+	}
+	c.JSON(http.StatusOK, ic.APIResponse[ic.PageResponse[model.ImportJob]]{
+		Code:    0,
+		Message: "ok",
+		Data: ic.PageResponse[model.ImportJob]{
+			List:     items,
+			Page:     page,
+			PageSize: pageSize,
+			Total:    int(total),
+		},
+	})
+}
+
 // AdminUploadSourceFile 上传官方文件（PDF/Excel/CSV等），保存到本地 tmp/uploads（MVP），并写入 source_file 记录。
 // form-data:
 // - file: 文件

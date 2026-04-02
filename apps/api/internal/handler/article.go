@@ -15,11 +15,12 @@ type ArticleHandler struct {
 	DB *gorm.DB
 }
 
-func (h ArticleHandler) List(c *gin.Context) {
+// AdminList 与 List 类似，但默认不过滤 status（即 all）。
+func (h ArticleHandler) AdminList(c *gin.Context) {
 	page, pageSize := getPage(c)
 	typ := c.Query("type")
 	keyword := c.Query("keyword")
-	status := c.DefaultQuery("status", "published")
+	status := c.DefaultQuery("status", "all") // published/draft/review/all
 
 	var (
 		items []model.ContentArticle
@@ -34,7 +35,55 @@ func (h ArticleHandler) List(c *gin.Context) {
 		like := "%" + keyword + "%"
 		q = q.Where("title LIKE ?", like)
 	}
-	if status != "" {
+	if status != "" && status != "all" {
+		q = q.Where("status = ?", status)
+	}
+
+	if err := q.Count(&total).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, ic.APIResponse[any]{Code: 500, Message: "db error"})
+		return
+	}
+
+	if err := q.Order("published_at DESC, id DESC").
+		Offset((page - 1) * pageSize).
+		Limit(pageSize).
+		Find(&items).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, ic.APIResponse[any]{Code: 500, Message: "db error"})
+		return
+	}
+
+	c.JSON(http.StatusOK, ic.APIResponse[ic.PageResponse[model.ContentArticle]]{
+		Code:    0,
+		Message: "ok",
+		Data: ic.PageResponse[model.ContentArticle]{
+			List:     items,
+			Page:     page,
+			PageSize: pageSize,
+			Total:    int(total),
+		},
+	})
+}
+
+func (h ArticleHandler) List(c *gin.Context) {
+	page, pageSize := getPage(c)
+	typ := c.Query("type")
+	keyword := c.Query("keyword")
+	status := c.DefaultQuery("status", "published") // published/draft/review/all
+
+	var (
+		items []model.ContentArticle
+		total int64
+	)
+
+	q := h.DB.Model(&model.ContentArticle{})
+	if typ != "" {
+		q = q.Where("type = ?", typ)
+	}
+	if keyword != "" {
+		like := "%" + keyword + "%"
+		q = q.Where("title LIKE ?", like)
+	}
+	if status != "" && status != "all" {
 		q = q.Where("status = ?", status)
 	}
 

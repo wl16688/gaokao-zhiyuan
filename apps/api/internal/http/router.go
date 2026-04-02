@@ -103,6 +103,7 @@ func NewRouter(deps Deps) *gin.Engine {
 		admin.DELETE("/majors/:id", mh.AdminDelete)
 
 		admin.POST("/articles", ah.AdminCreate)
+		admin.GET("/articles", ah.AdminList)
 		admin.PUT("/articles/:id", ah.AdminUpdate)
 		admin.DELETE("/articles/:id", ah.AdminDelete)
 		admin.POST("/articles/:id/submit-review", ah.AdminSubmitReview)
@@ -111,7 +112,9 @@ func NewRouter(deps Deps) *gin.Engine {
 		// 导入骨架（MVP：文件上传/URL登记 + 任务占位）
 		admin.POST("/source-files/upload", imh.AdminUploadSourceFile)
 		admin.POST("/source-files/register", imh.AdminRegisterSourceFile)
+		admin.GET("/source-files", imh.AdminListSourceFiles)
 		admin.POST("/import-jobs", imh.AdminCreateImportJob)
+		admin.GET("/import-jobs", imh.AdminListImportJobs)
 		admin.GET("/import-jobs/:id", imh.AdminGetImportJob)
 		admin.POST("/import-jobs/:id/run", imh.AdminRunImportJob)
 
