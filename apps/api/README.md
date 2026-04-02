@@ -7,7 +7,7 @@ cp .env.example .env
 ```
 
 默认会连接：
-- MySQL：`127.0.0.1:3306`（用户/库：`gaokao`）
+- MySQL：`127.0.0.1:3316`（示例：用户 `nobody`；密码请在 `.env` 里自行填写）
 - 管理端 token：`ADMIN_TOKEN=devtoken`（请求头 `X-Admin-Token`）
 
 ## 2) 运行数据库迁移
@@ -16,6 +16,24 @@ cp .env.example .env
 
 ```bash
 go run ./cmd/migrate -dir migrations -action up
+```
+
+## 2.1) 数据抓取（骨架）
+
+1) 先通过后台接口登记 seed（入口页 URL）：
+
+- `POST /api/admin/seeds`（JSON：`seedUrl` 必填，`provinceId/year/notes` 可选）
+
+2) 运行抓取命令（会从 seed 页面发现 PDF/XLSX/CSV 链接，下载并登记 source_file）：
+
+```bash
+go run ./cmd/scrape -maxLinks 50
+```
+
+可选：对 CSV/XLSX 自动导入录取数据：
+
+```bash
+go run ./cmd/scrape -autoImport -maxLinks 50
 ```
 
 ## 3) 启动服务

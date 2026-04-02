@@ -93,6 +93,7 @@ func NewRouter(deps Deps) *gin.Engine {
 		imh := handler.ImportHandler{DB: deps.DB}
 		alh := handler.AliasHandler{DB: deps.DB}
 		ash := handler.AssessmentHandler{DB: deps.DB}
+		sh := handler.SeedHandler{DB: deps.DB}
 
 		admin.POST("/universities", uh.AdminCreate)
 		admin.GET("/universities", uh.AdminList)
@@ -135,6 +136,11 @@ func NewRouter(deps Deps) *gin.Engine {
 		admin.POST("/assessments/templates", ash.AdminCreateTemplate)
 		admin.PUT("/assessments/templates/:id", ash.AdminUpdateTemplate)
 		admin.DELETE("/assessments/templates/:id", ash.AdminDeleteTemplate)
+
+		// 数据抓取 seed（抓取入口页）
+		admin.GET("/seeds", sh.AdminList)
+		admin.POST("/seeds", sh.AdminCreate)
+		admin.DELETE("/seeds/:id", sh.AdminDelete)
 	}
 
 	return r
