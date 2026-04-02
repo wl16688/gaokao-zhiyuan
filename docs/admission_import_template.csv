@@ -1,0 +1,2 @@
+province,year,batch_name,subject_type,university_name,major_name,group_code,min_score,min_rank,avg_score,plan_count,filed_score,select_requirements,source_url
+北京,2024,本科批,物理,示例大学,计算机科学与技术,,650,1200,655,30,,物理+化学,http://example.com
