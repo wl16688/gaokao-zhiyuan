@@ -2,6 +2,7 @@ package scraper
 
 import (
 	"crypto/sha256"
+	"encoding/csv"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -136,6 +137,29 @@ func (s *Service) ScrapeSeed(seed model.SourceSeed, opts ScrapeOptions) (SeedRep
 	}
 	links = uniq
 
+	// 一些考试院页面直接在 HTML 表格里给出“投档线/分数线”，没有附件链接。
+	// 若没有发现任何可下载文件链接，则尝试把最大表格导出为 CSV 并登记为 source_file。
+	if len(links) == 0 {
+		sfID, err := s.exportLargestTableAsCSV(seed, doc)
+		if err == nil && sfID > 0 {
+			r := SeedReport{Discovered: 0, Downloaded: 1, Registered: 1, Imported: 0, Errors: []string{}}
+			if opts.AutoImport {
+				var sf model.SourceFile
+				if err := s.DB.First(&sf, "id = ?", sfID).Error; err == nil {
+					if sf.FileType == "csv" {
+						if err := s.autoImportAdmission(sf); err != nil {
+							r.Errors = append(r.Errors, fmt.Sprintf("auto import source_file %d: %v", sf.ID, err))
+						} else {
+							r.Imported++
+						}
+					}
+				}
+			}
+			return r, nil
+		}
+		// 忽略该错误，继续返回 “无链接”
+	}
+
 	if opts.MaxLinks > 0 && len(links) > opts.MaxLinks {
 		links = links[:opts.MaxLinks]
 	}
@@ -253,6 +277,115 @@ func (s *Service) downloadAndRegister(seed model.SourceSeed, fileURL string) (so
 		return 0, true, false, err
 	}
 	return rec.ID, true, false, nil
+}
+
+func (s *Service) exportLargestTableAsCSV(seed model.SourceSeed, doc *goquery.Document) (int64, error) {
+	type tableData struct {
+		headers []string
+		rows    [][]string
+	}
+	var best tableData
+
+	doc.Find("table").Each(func(_ int, t *goquery.Selection) {
+		rows := make([][]string, 0, 2000)
+		t.Find("tr").Each(func(_ int, tr *goquery.Selection) {
+			cells := make([]string, 0, 16)
+			// 同时处理 th/td
+			tr.Find("th,td").Each(func(_ int, td *goquery.Selection) {
+				txt := strings.TrimSpace(td.Text())
+				txt = strings.ReplaceAll(txt, "\u00a0", " ")
+				cells = append(cells, txt)
+			})
+			// 跳过空行
+			nonEmpty := false
+			for _, c := range cells {
+				if strings.TrimSpace(c) != "" {
+					nonEmpty = true
+					break
+				}
+			}
+			if nonEmpty && len(cells) > 1 {
+				rows = append(rows, cells)
+			}
+		})
+		if len(rows) < 2 {
+			return
+		}
+		// 取第一行做 header
+		headers := rows[0]
+		body := rows[1:]
+		// 以 “单元格总数” 作为最大表格近似指标
+		score := len(headers) * len(body)
+		bestScore := len(best.headers) * len(best.rows)
+		if score > bestScore {
+			best = tableData{headers: headers, rows: body}
+		}
+	})
+
+	if len(best.headers) == 0 || len(best.rows) == 0 {
+		return 0, errors.New("no table to export")
+	}
+
+	dir := filepath.Join("tmp", "uploads")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return 0, err
+	}
+
+	filename := fmt.Sprintf("table_%d.csv", time.Now().UnixNano())
+	tmpPath := filepath.Join(dir, "tmp_"+filename)
+	f, err := os.Create(tmpPath)
+	if err != nil {
+		return 0, err
+	}
+	defer f.Close()
+
+	w := csv.NewWriter(f)
+	_ = w.Write(best.headers)
+	for _, r := range best.rows {
+		_ = w.Write(r)
+	}
+	w.Flush()
+	if err := w.Error(); err != nil {
+		_ = os.Remove(tmpPath)
+		return 0, err
+	}
+
+	// 计算 hash
+	b, err := os.ReadFile(tmpPath)
+	if err != nil {
+		_ = os.Remove(tmpPath)
+		return 0, err
+	}
+	sum := sha256.Sum256(b)
+	hash := hex.EncodeToString(sum[:])
+	finalPath := filepath.Join(dir, hash+"_"+filename)
+	_ = os.Rename(tmpPath, finalPath)
+
+	now := time.Now()
+	rec := model.SourceFile{
+		ProvinceID:   seed.ProvinceID,
+		Year:         seed.Year,
+		SourceURL:    seed.SeedURL,
+		FileType:     "csv",
+		FileHash:     hash,
+		StoredPath:   finalPath,
+		FetchedAt:    &now,
+		ParseStatus:  "pending",
+		ParseVersion: "v1",
+		Notes:        "scraped_table:" + seed.SeedURL,
+	}
+	if err := s.DB.Create(&rec).Error; err != nil {
+		if strings.Contains(err.Error(), "Duplicate entry") {
+			_ = os.Remove(finalPath)
+			var exist model.SourceFile
+			if err2 := s.DB.First(&exist, "file_hash = ?", hash).Error; err2 == nil {
+				return exist.ID, nil
+			}
+			return 0, nil
+		}
+		return 0, err
+	}
+	return rec.ID, nil
 }
 
 func resolveURL(base *url.URL, href string) string {
