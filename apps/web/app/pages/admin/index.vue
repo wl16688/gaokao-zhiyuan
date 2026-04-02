@@ -192,6 +192,16 @@
         <button class="small" :disabled="!adminToken" @click="refreshAdminLists">刷新列表</button>
 
         <h4>文章（最近）</h4>
+        <div class="row">
+          <input v-model="adminArticleKeyword" placeholder="标题关键字" />
+          <select v-model="adminArticleStatus">
+            <option value="all">all</option>
+            <option value="draft">draft</option>
+            <option value="review">review</option>
+            <option value="published">published</option>
+          </select>
+          <button class="small" :disabled="!adminToken" @click="adminArticlePage = 1; loadAdminArticles()">查询</button>
+        </div>
         <table class="table">
           <thead>
             <tr>
@@ -216,6 +226,17 @@
             </tr>
           </tbody>
         </table>
+        <div class="pager" v-if="adminArticleTotal > 0">
+          <button class="small" :disabled="adminArticlePage <= 1" @click="adminArticlePage--; loadAdminArticles()">上一页</button>
+          <span class="hint">第 {{ adminArticlePage }} 页（共 {{ Math.ceil(adminArticleTotal / adminArticlePageSize) }} 页）</span>
+          <button
+            class="small"
+            :disabled="adminArticlePage >= Math.ceil(adminArticleTotal / adminArticlePageSize)"
+            @click="adminArticlePage++; loadAdminArticles()"
+          >
+            下一页
+          </button>
+        </div>
 
         <h4>测评模板（最近）</h4>
         <ul class="list">
@@ -264,7 +285,30 @@
         <ul class="list">
           <li v-for="j in importJobs" :key="j.id">
             Job #{{ j.id }}（status={{ j.status }}，success={{ j.successRows }}/{{ j.totalRows }}，fail={{ j.failRows }}）
+            <button class="small" :disabled="!adminToken" @click="loadImportJob(j.id)">查看</button>
+            <button class="small" :disabled="!adminToken" @click="runImportJob(j.id)">重跑</button>
           </li>
+        </ul>
+        <div v-if="importJobDetail" class="card inner">
+          <h4>导入任务详情 #{{ importJobDetail.id }}</h4>
+          <ul>
+            <li>状态：{{ importJobDetail.status }}</li>
+            <li>总行数：{{ importJobDetail.totalRows }}</li>
+            <li>成功：{{ importJobDetail.successRows }}</li>
+            <li>失败：{{ importJobDetail.failRows }}</li>
+          </ul>
+          <div>
+            <div class="hint">错误（error_log）：</div>
+            <pre class="pre">{{ importJobDetail.errorLog }}</pre>
+          </div>
+        </div>
+      </details>
+
+      <details>
+        <summary>来源文件列表（最近）</summary>
+        <button class="small" :disabled="!adminToken" @click="loadSourceFiles">刷新</button>
+        <ul class="list">
+          <li v-for="s in sourceFiles" :key="s.id">File #{{ s.id }}（type={{ s.fileType }}，status={{ s.parseStatus }}，path={{ s.storedPath }}）</li>
         </ul>
       </details>
     </div>
@@ -397,6 +441,14 @@ async function createTemplate() {
 const adminArticles = ref<any[]>([])
 const templates = ref<any[]>([])
 const importJobs = ref<any[]>([])
+const sourceFiles = ref<any[]>([])
+const importJobDetail = ref<any | null>(null)
+
+const adminArticleKeyword = ref('')
+const adminArticleStatus = ref<'all' | 'draft' | 'review' | 'published'>('all')
+const adminArticlePage = ref(1)
+const adminArticlePageSize = 20
+const adminArticleTotal = ref(0)
 
 async function loadUniversities() {
   if (!adminToken.value) return
@@ -549,20 +601,55 @@ async function updateTemplate() {
 
 async function refreshAdminLists() {
   if (!adminToken.value) return
-  // articles（admin）
-  const a = await adminFetch<ApiResponse<any>>('/api/admin/articles?page=1&pageSize=20&status=all', { method: 'GET' }, adminToken.value, apiBase)
-  adminArticles.value = a.data.list || []
-
-  // templates（admin）
-  const t = await adminFetch<ApiResponse<any>>('/api/admin/assessments/templates?page=1&pageSize=20', { method: 'GET' }, adminToken.value, apiBase)
-  templates.value = t.data.list || []
-
-  // import jobs（admin）
-  const j = await adminFetch<ApiResponse<any>>('/api/admin/import-jobs?page=1&pageSize=20', { method: 'GET' }, adminToken.value, apiBase)
-  importJobs.value = j.data.list || []
+  await loadAdminArticles()
+  await loadTemplates()
+  await loadImportJobs()
+  await loadSourceFiles()
 
   await loadUniversities()
   await loadMajors()
+}
+
+async function loadAdminArticles() {
+  if (!adminToken.value) return
+  const url =
+    `/api/admin/articles?status=${adminArticleStatus.value}` +
+    `&keyword=${encodeURIComponent(adminArticleKeyword.value)}` +
+    `&page=${adminArticlePage.value}&pageSize=${adminArticlePageSize}`
+  const a = await adminFetch<ApiResponse<any>>(url, { method: 'GET' }, adminToken.value, apiBase)
+  adminArticles.value = a.data.list || []
+  adminArticleTotal.value = a.data.total || 0
+}
+
+async function loadTemplates() {
+  if (!adminToken.value) return
+  const t = await adminFetch<ApiResponse<any>>('/api/admin/assessments/templates?page=1&pageSize=20', { method: 'GET' }, adminToken.value, apiBase)
+  templates.value = t.data.list || []
+}
+
+async function loadImportJobs() {
+  if (!adminToken.value) return
+  const j = await adminFetch<ApiResponse<any>>('/api/admin/import-jobs?page=1&pageSize=20', { method: 'GET' }, adminToken.value, apiBase)
+  importJobs.value = j.data.list || []
+}
+
+async function loadImportJob(id: number) {
+  if (!adminToken.value) return
+  const j = await adminFetch<ApiResponse<any>>(`/api/admin/import-jobs/${id}`, { method: 'GET' }, adminToken.value, apiBase)
+  importJobDetail.value = j.data
+}
+
+async function runImportJob(id: number) {
+  if (!adminToken.value) return
+  await adminFetch(`/api/admin/import-jobs/${id}/run`, { method: 'POST' }, adminToken.value, apiBase)
+  await loadImportJob(id)
+  await loadImportJobs()
+}
+
+async function loadSourceFiles() {
+  if (!adminToken.value) return
+  const s = await adminFetch<ApiResponse<any>>('/api/admin/source-files?page=1&pageSize=20', { method: 'GET' }, adminToken.value, apiBase)
+  sourceFiles.value = s.data.list || []
 }
 
 async function publishArticleDirect(id: number) {
